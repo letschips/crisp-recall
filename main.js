@@ -3,9 +3,21 @@
    Crafted by letschips (Xiaohongshu)
    ========================================================================== */
 
+const obsidian = require("obsidian");
 const {
   Plugin, Modal, Setting, PluginSettingTab, Notice, requestUrl, renderMath, finishRenderMath,
-} = require("obsidian");
+} = obsidian;
+
+// 界面语言跟随 Obsidian：中文（含繁体）显示中文，其他语言显示英文；读不到（测试）时用中文。
+const UI_ZH = (() => {
+  try {
+    if (typeof obsidian.getLanguage === "function") return /^zh\b/i.test(obsidian.getLanguage() || "en");
+    return /^zh\b/i.test(window.localStorage.getItem("language") || "en");
+  } catch (_) {
+    return true;
+  }
+})();
+const t = (zh, en) => (UI_ZH ? zh : en);
 
 // Obsidian's Plugin.loadData() returns null for a missing data.json but undefined when the file exists
 // and cannot be read or parsed (sync conflict, interrupted write), and Plugin.saveData() swallows write
@@ -91,7 +103,7 @@ function base64UrlToUint8Array(base64url) {
 function resolveRecallLicensePermission(payload) {
   const fallbackPluginId = CRISP_PRODUCT_PLUGIN_IDS.get(payload?.product);
   if (!fallbackPluginId) {
-    return { allowed: false, reason: "授权码不属于 Crisp 系列插件" };
+    return { allowed: false, reason: t("授权码不属于 Crisp 系列插件", "This license key does not belong to a Crisp plugin") };
   }
 
   const features = Array.isArray(payload.features) ? payload.features : [];
@@ -164,7 +176,7 @@ function getCryptoSubtle() {
 
 async function importEd25519PublicKey(pem) {
   const subtle = getCryptoSubtle();
-  if (!subtle) throw new Error("WebCrypto 在当前环境不可用");
+  if (!subtle) throw new Error(t("WebCrypto 在当前环境不可用", "WebCrypto is not available in this environment"));
   const pemContents = pem
     .replace("-----BEGIN PUBLIC KEY-----", "")
     .replace("-----END PUBLIC KEY-----", "")
@@ -183,11 +195,11 @@ function getDeviceId() {
 
 async function verifyCrispRecallLicense(licenseCode, options = {}) {
   const trimmed = normalizeLicenseCode(licenseCode);
-  if (!trimmed) return { valid: false, reason: "授权码为空" };
+  if (!trimmed) return { valid: false, reason: t("授权码为空", "License key is empty") };
 
   const parts = trimmed.split(".");
   if (parts.length !== 2) {
-    return { valid: false, reason: "授权码格式无效（必须包含 payload 与签名）" };
+    return { valid: false, reason: t("授权码格式无效（必须包含 payload 与签名）", "Invalid license key format (payload and signature required)") };
   }
 
   const [payloadBase64, signatureBase64] = parts;
@@ -203,13 +215,13 @@ async function verifyCrispRecallLicense(licenseCode, options = {}) {
       if (Number.isFinite(expiresAt) && now > expiresAt) {
         return {
           valid: false,
-          reason: `授权已于 ${String(payload.expiresAt).split("T")[0]} 到期`,
+          reason: t(`授权已于 ${String(payload.expiresAt).split("T")[0]} 到期`, `License expired on ${String(payload.expiresAt).split("T")[0]}`),
         };
       }
     }
 
     const subtle = getCryptoSubtle();
-    if (!subtle) throw new Error("WebCrypto 在当前环境不可用");
+    if (!subtle) throw new Error(t("WebCrypto 在当前环境不可用", "WebCrypto is not available in this environment"));
     const publicKey = await importEd25519PublicKey(options.publicKeyPem || CRISP_PUBLIC_KEY_PEM);
     const signature = base64UrlToUint8Array(signatureBase64);
     const signatureBuffer = signature.buffer.slice(
@@ -219,7 +231,7 @@ async function verifyCrispRecallLicense(licenseCode, options = {}) {
     const data = new TextEncoder().encode(payloadBase64);
     const dataBuffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
     const signatureValid = await subtle.verify("Ed25519", publicKey, signatureBuffer, dataBuffer);
-    if (!signatureValid) return { valid: false, reason: "授权签名无效或伪造" };
+    if (!signatureValid) return { valid: false, reason: t("授权签名无效或伪造", "License signature is invalid or forged") };
 
     if (options.online === true || typeof options.request === "function") {
       const onlineRequest = options.request || requestUrl;
@@ -256,7 +268,7 @@ async function verifyCrispRecallLicense(licenseCode, options = {}) {
         if (isAuthDenial) {
           return {
             valid: false,
-            reason: cloudResult?.reason || "授权已被服务端拒绝或设备数已达上限"
+            reason: cloudResult?.reason || t("授权已被服务端拒绝或设备数已达上限", "The server rejected this license or the device limit has been reached")
           };
         }
 
@@ -274,10 +286,10 @@ async function verifyCrispRecallLicense(licenseCode, options = {}) {
       }
     }
 
-    return { valid: true, payload, message: "离线验证成功", source: "offline" };
+    return { valid: true, payload, message: t("离线验证成功", "Verified offline"), source: "offline" };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { valid: false, reason: `解析授权码失败：${message}` };
+    return { valid: false, reason: t(`解析授权码失败：${message}`, `Failed to parse license key: ${message}`) };
   }
 }
 
@@ -722,7 +734,7 @@ function parseFlashcardsFromText(text, filePath = "", options = {}) {
     cards.push({
       id: `${filePath}:${line}:concept`,
       type: "concept",
-      typeName: card.isBiDirectional ? "双向概念卡" : "问答 / 概念卡",
+      typeName: card.isBiDirectional ? t("双向概念卡", "Two-way concept card") : t("问答 / 概念卡", "Q&A / concept card"),
       prompt: card.prompt,
       answer: card.answer,
       line,
@@ -733,7 +745,7 @@ function parseFlashcardsFromText(text, filePath = "", options = {}) {
         id: `${filePath}:${line}:concept:reverse`,
         type: "concept",
         isReverse: true,
-        typeName: "双向概念卡",
+        typeName: t("双向概念卡", "Two-way concept card"),
         prompt: card.answer,
         answer: card.prompt,
         line,
@@ -758,7 +770,7 @@ function parseFlashcardsFromText(text, filePath = "", options = {}) {
       cards.push({
         id: `${filePath}:${block.line}:cloze:${clozeIndex + 1}`,
         type: "cloze",
-        typeName: "挖空填空卡",
+        typeName: t("挖空填空卡", "Cloze card"),
         prompt: `$$${blankMathCloze(latex, clozeIndex)}$$`,
         answer: `$$${mathClozeAnswer(match[1])}$$`,
         line: block.line,
@@ -852,8 +864,8 @@ function parseFlashcardsFromText(text, filePath = "", options = {}) {
         cards.push({
           id: `${filePath}:${i}:descriptor`,
           type: "descriptor",
-          typeName: "属性描述卡",
-          prompt: `${concept} 的相关属性`,
+          typeName: t("属性描述卡", "Property card"),
+          prompt: t(`${concept} 的相关属性`, `Properties of ${concept}`),
           answer: prop,
           line: i,
           filePath: filePath,
@@ -898,7 +910,7 @@ function parseFlashcardsFromText(text, filePath = "", options = {}) {
       cards.push({
         id: `${filePath}:${i}:cloze:${clozeIndex + 1}`,
         type: "cloze",
-        typeName: "挖空填空卡",
+        typeName: t("挖空填空卡", "Cloze card"),
         prompt: stripCardPrefix(stripCrispAnnotationDirectives(cloze.prompt)),
         answer: cloze.answer,
         line: i,
@@ -1096,10 +1108,10 @@ function scheduleRecallReview(record, rating, today, at = Date.now()) {
 
 function formatRecallInterval(days) {
   const oneDecimal = (value) => String(Math.round(value * 10) / 10);
-  if (days <= 1) return "明天";
-  if (days < 30) return `${days} 天`;
-  if (days < 365) return `${oneDecimal(days / 30)} 个月`;
-  return `${oneDecimal(days / 365)} 年`;
+  if (days <= 1) return t("明天", "Tomorrow");
+  if (days < 30) return t(`${days} 天`, `${days} d`);
+  if (days < 365) return t(`${oneDecimal(days / 30)} 个月`, `${oneDecimal(days / 30)} mo`);
+  return t(`${oneDecimal(days / 365)} 年`, `${oneDecimal(days / 365)} yr`);
 }
 
 const RECALL_REVIEW_STATE_VERSION = 1;
@@ -1325,7 +1337,7 @@ function renderRecallCardContent(container, text) {
 }
 
 class CrispRecallReviewModal extends Modal {
-  constructor(app, cards, title = "Crisp Recall 抽认练习", { onRate = null, getIntervals = null } = {}) {
+  constructor(app, cards, title = t("Crisp Recall 抽认练习", "Crisp Recall review"), { onRate = null, getIntervals = null } = {}) {
     super(app);
     this.cards = cards;
     this.sessionTitle = title;
@@ -1387,7 +1399,7 @@ class CrispRecallReviewModal extends Modal {
     const cardEl = this.contentEl.querySelector(".crisp-recall-card-3d");
     if (cardEl) {
       cardEl.classList.toggle("is-flipped", this.isFlipped);
-      cardEl.setAttr("aria-label", this.isFlipped ? "隐藏答案" : "揭晓答案");
+      cardEl.setAttr("aria-label", this.isFlipped ? t("隐藏答案", "Hide answer") : t("揭晓答案", "Show answer"));
     }
     this.renderFooter();
   }
@@ -1416,12 +1428,12 @@ class CrispRecallReviewModal extends Modal {
     contentEl.empty();
     const empty = contentEl.createDiv("crisp-recall-summary");
     empty.createDiv({ cls: "crisp-recall-summary__icon", text: "📭" });
-    empty.createEl("h3", { cls: "crisp-recall-summary__title", text: "当前文档暂无自测闪卡" });
+    empty.createEl("h3", { cls: "crisp-recall-summary__title", text: t("当前文档暂无自测闪卡", "No flashcards in this note") });
     empty.createEl("p", {
       cls: "crisp-recall-card__flip-hint",
-      text: "提示：在文档中输入「问题 :: 答案」或「==高亮挖空==」即可自动生成闪卡！",
+      text: t("提示：在文档中输入「问题 :: 答案」或「==高亮挖空==」即可自动生成闪卡！", "Tip: type \"question :: answer\" or \"==highlighted cloze==\" in a note to create flashcards."),
     });
-    const btn = empty.createEl("button", { cls: "crisp-recall-pill-btn crisp-recall-pill-btn--cta", text: "我知道了" });
+    const btn = empty.createEl("button", { cls: "crisp-recall-pill-btn crisp-recall-pill-btn--cta", text: t("我知道了", "Got it") });
     btn.onclick = () => this.close();
   }
 
@@ -1442,7 +1454,7 @@ class CrispRecallReviewModal extends Modal {
       text: `${this.currentIndex + 1} / ${total}`,
     });
 
-    const closeBtn = header.createEl("button", { cls: "crisp-recall-pill-btn", text: "✕ 退出" });
+    const closeBtn = header.createEl("button", { cls: "crisp-recall-pill-btn", text: t("✕ 退出", "✕ Exit") });
     closeBtn.onclick = () => this.close();
 
     const progressWrap = header.createDiv("crisp-recall-modal__progress-bar-wrap");
@@ -1456,7 +1468,7 @@ class CrispRecallReviewModal extends Modal {
     const card3d = scene.createDiv(`crisp-recall-card-3d${this.isFlipped ? " is-flipped" : ""}`);
     card3d.setAttr("role", "button");
     card3d.setAttr("tabindex", "0");
-    card3d.setAttr("aria-label", this.isFlipped ? "隐藏答案" : "揭晓答案");
+    card3d.setAttr("aria-label", this.isFlipped ? t("隐藏答案", "Hide answer") : t("揭晓答案", "Show answer"));
     card3d.onclick = () => this.toggleFlip();
 
     // Front Face (Prompt / Question)
@@ -1464,14 +1476,14 @@ class CrispRecallReviewModal extends Modal {
     const frontTag = frontFace.createDiv("crisp-recall-card__type-tag");
     frontTag.createSpan({ text: `💡 ${currentCard.typeName}` });
     renderRecallCardContent(frontFace.createDiv("crisp-recall-card__content"), currentCard.prompt);
-    frontFace.createDiv({ cls: "crisp-recall-card__flip-hint", text: "点击卡片或按 [Space] 查看答案" });
+    frontFace.createDiv({ cls: "crisp-recall-card__flip-hint", text: t("点击卡片或按 [Space] 查看答案", "Click the card or press [Space] to see the answer") });
 
     // Back Face (Answer)
     const backFace = card3d.createDiv("crisp-recall-card-face crisp-recall-card-face--back");
     const backTag = backFace.createDiv("crisp-recall-card__type-tag");
-    backTag.createSpan({ text: "✅ 答案解析" });
+    backTag.createSpan({ text: t("✅ 答案解析", "✅ Answer") });
     renderRecallCardContent(backFace.createDiv("crisp-recall-card__content"), currentCard.answer);
-    backFace.createDiv({ cls: "crisp-recall-card__flip-hint", text: "请评估你的记忆掌握程度 (按 1 / 2 / 3)" });
+    backFace.createDiv({ cls: "crisp-recall-card__flip-hint", text: t("请评估你的记忆掌握程度 (按 1 / 2 / 3)", "Rate how well you remembered it (press 1 / 2 / 3)") });
 
     // 3. Bottom Footer Actions
     this.footerEl = contentEl.createDiv("crisp-recall-modal__footer");
@@ -1485,7 +1497,7 @@ class CrispRecallReviewModal extends Modal {
     if (!this.isFlipped) {
       const flipBtn = this.footerEl.createEl("button", {
         cls: "crisp-recall-pill-btn crisp-recall-pill-btn--cta",
-        text: "揭晓答案 (Space / Enter)",
+        text: t("揭晓答案 (Space / Enter)", "Show answer (Space / Enter)"),
       });
       flipBtn.onclick = () => this.toggleFlip();
     } else {
@@ -1503,21 +1515,21 @@ class CrispRecallReviewModal extends Modal {
       };
 
       const againBtn = gradingGroup.createEl("button", { cls: "crisp-recall-grade-btn crisp-recall-grade-btn--again" });
-      againBtn.createSpan({ text: "🔴 没记住" });
+      againBtn.createSpan({ text: t("🔴 没记住", "🔴 Forgot") });
       addInterval(againBtn, "again");
-      againBtn.createSpan({ cls: "crisp-recall-grade-btn__key", text: "按 1" });
+      againBtn.createSpan({ cls: "crisp-recall-grade-btn__key", text: t("按 1", "Press 1") });
       againBtn.onclick = () => this.rateCard("again");
 
       const hardBtn = gradingGroup.createEl("button", { cls: "crisp-recall-grade-btn crisp-recall-grade-btn--hard" });
-      hardBtn.createSpan({ text: "🟡 有点犹豫" });
+      hardBtn.createSpan({ text: t("🟡 有点犹豫", "🟡 Hesitated") });
       addInterval(hardBtn, "hard");
-      hardBtn.createSpan({ cls: "crisp-recall-grade-btn__key", text: "按 2" });
+      hardBtn.createSpan({ cls: "crisp-recall-grade-btn__key", text: t("按 2", "Press 2") });
       hardBtn.onclick = () => this.rateCard("hard");
 
       const goodBtn = gradingGroup.createEl("button", { cls: "crisp-recall-grade-btn crisp-recall-grade-btn--good" });
-      goodBtn.createSpan({ text: "🟢 轻松记下" });
+      goodBtn.createSpan({ text: t("🟢 轻松记下", "🟢 Easy") });
       addInterval(goodBtn, "good");
-      goodBtn.createSpan({ cls: "crisp-recall-grade-btn__key", text: "按 3" });
+      goodBtn.createSpan({ cls: "crisp-recall-grade-btn__key", text: t("按 3", "Press 3") });
       goodBtn.onclick = () => this.rateCard("good");
     }
   }
@@ -1531,27 +1543,27 @@ class CrispRecallReviewModal extends Modal {
 
     const summary = contentEl.createDiv("crisp-recall-summary");
     summary.createDiv({ cls: "crisp-recall-summary__icon", text: "🎉" });
-    summary.createEl("h2", { cls: "crisp-recall-summary__title", text: "自测练习完成！" });
+    summary.createEl("h2", { cls: "crisp-recall-summary__title", text: t("自测练习完成！", "Review complete!") });
     summary.createEl("p", {
       cls: "crisp-recall-card__flip-hint",
-      text: `本次共复习了 ${total} 张卡片，记忆掌握度达 ${accuracy}%`,
+      text: t(`本次共复习了 ${total} 张卡片，记忆掌握度达 ${accuracy}%`, `Reviewed ${total} card(s), ${accuracy}% remembered`),
     });
 
     const statsGroup = summary.createDiv("crisp-recall-summary__stats");
     const s1 = statsGroup.createDiv("crisp-recall-stat-box");
     s1.createDiv({ cls: "crisp-recall-stat-box__val", text: String(this.stats.good) });
-    s1.createDiv({ cls: "crisp-recall-stat-box__label", text: "🟢 记住了" });
+    s1.createDiv({ cls: "crisp-recall-stat-box__label", text: t("🟢 记住了", "🟢 Remembered") });
 
     const s2 = statsGroup.createDiv("crisp-recall-stat-box");
     s2.createDiv({ cls: "crisp-recall-stat-box__val", text: String(this.stats.hard) });
-    s2.createDiv({ cls: "crisp-recall-stat-box__label", text: "🟡 较生疏" });
+    s2.createDiv({ cls: "crisp-recall-stat-box__label", text: t("🟡 较生疏", "🟡 Shaky") });
 
     const s3 = statsGroup.createDiv("crisp-recall-stat-box");
     s3.createDiv({ cls: "crisp-recall-stat-box__val", text: String(this.stats.again) });
-    s3.createDiv({ cls: "crisp-recall-stat-box__label", text: "🔴 待巩固" });
+    s3.createDiv({ cls: "crisp-recall-stat-box__label", text: t("🔴 待巩固", "🔴 Needs work") });
 
     const actions = summary.createDiv({ cls: "crisp-recall-modal__footer", attr: { style: "width: 100%;" } });
-    const retryBtn = actions.createEl("button", { cls: "crisp-recall-pill-btn", text: "🔁 再练一次" });
+    const retryBtn = actions.createEl("button", { cls: "crisp-recall-pill-btn", text: t("🔁 再练一次", "🔁 Practice again") });
     retryBtn.onclick = () => {
       this.currentIndex = 0;
       this.isFlipped = false;
@@ -1560,7 +1572,7 @@ class CrispRecallReviewModal extends Modal {
       this.renderCard();
     };
 
-    const doneBtn = actions.createEl("button", { cls: "crisp-recall-pill-btn crisp-recall-pill-btn--cta", text: "完成打卡" });
+    const doneBtn = actions.createEl("button", { cls: "crisp-recall-pill-btn crisp-recall-pill-btn--cta", text: t("完成打卡", "Done") });
     doneBtn.onclick = () => this.close();
   }
 }
@@ -1581,11 +1593,11 @@ class CrispRecallPlugin extends Plugin {
     if (raw !== undefined) return;
     const result = await preserveUnreadableData(this.app?.vault?.adapter, `${this.manifest?.dir}/data.json`);
     if (result.state === "preserved") {
-      new Notice(`Crisp Recall 的设置文件无法读取，已备份为 ${result.backupPath.split("/").pop()} 并恢复默认设置。`, 12000);
+      new Notice(t(`Crisp Recall 的设置文件无法读取，已备份为 ${result.backupPath.split("/").pop()} 并恢复默认设置。`, `Crisp Recall could not read its settings file. It was backed up as ${result.backupPath.split("/").pop()} and defaults were restored.`), 12000);
     } else if (result.state === "failed") {
       this.dataWriteBlocked = true;
       console.error("Crisp Recall could not back up unreadable data.json", result.error);
-      new Notice("Crisp Recall 的设置文件无法读取，也无法备份。为保护原文件，本次运行不会保存设置。", 0);
+      new Notice(t("Crisp Recall 的设置文件无法读取，也无法备份。为保护原文件，本次运行不会保存设置。", "Crisp Recall could not read or back up its settings file. To protect the original file, settings will not be saved this session."), 0);
     }
   }
   async onload() {
@@ -1607,7 +1619,7 @@ class CrispRecallPlugin extends Plugin {
     });
     this.reviewStore = new RecallReviewStore(this.app?.vault?.adapter, `${this.manifest?.dir}/review-state.json`);
     this.reportReviewStoreLoad(await this.reviewStore.load());
-    this.licenseState = { valid: false, payload: null, reason: "尚未输入 Crisp 授权码" };
+    this.licenseState = { valid: false, payload: null, reason: t("尚未输入 Crisp 授权码", "No Crisp license key entered") };
     await this.refreshLicenseState({ online: false });
     this.applyCustomColor();
 
@@ -1619,43 +1631,43 @@ class CrispRecallPlugin extends Plugin {
     // 2. Register Commands
     this.addCommand({
       id: "start-active-note-review",
-      name: "Start practice session for active note (开始当前笔记抽认自测)",
+      name: t("Start practice session for active note (开始当前笔记抽认自测)", "Start practice session for active note"),
       callback: () => this.startActiveNoteReview(),
     });
 
     this.addCommand({
       id: "start-vault-random-review",
-      name: "Start random flashcard review across vault (全库随机抽认自测)",
+      name: t("Start random flashcard review across vault (全库随机抽认自测)", "Start random flashcard review across vault"),
       callback: () => this.startVaultRandomReview(),
     });
 
     this.addCommand({
       id: "start-due-review",
-      name: "Review cards due today (今日到期复习)",
+      name: t("Review cards due today (今日到期复习)", "Review cards due today"),
       callback: () => this.startDueReview(),
     });
 
     this.addCommand({
       id: "toggle-all-cloze-masks",
-      name: "Toggle all cloze masks in active note (一键切换全篇遮罩/揭晓)",
+      name: t("Toggle all cloze masks in active note (一键切换全篇遮罩/揭晓)", "Toggle all cloze masks in active note"),
       callback: () => this.toggleAllMasks(),
     });
 
     this.addCommand({
       id: "wrap-selection-cloze",
-      name: "Wrap selection as Cloze (制作挖空 ==文本==)",
+      name: t("Wrap selection as Cloze (制作挖空 ==文本==)", "Wrap selection as Cloze"),
       editorCallback: (editor) => this.handleSelectionAction("cloze", editor),
     });
 
     this.addCommand({
       id: "make-selection-qa",
-      name: "Make selection Q&A card (制作问答卡 ::)",
+      name: t("Make selection Q&A card (制作问答卡 ::)", "Make selection Q&A card"),
       editorCallback: (editor) => this.handleSelectionAction("qa", editor),
     });
 
     this.addCommand({
       id: "make-selection-bidirectional",
-      name: "Make selection Bidirectional card (制作双向卡 :::)",
+      name: t("Make selection Bidirectional card (制作双向卡 :::)", "Make selection Bidirectional card"),
       editorCallback: (editor) => this.handleSelectionAction("bidirectional", editor),
     });
 
@@ -1733,12 +1745,12 @@ class CrispRecallPlugin extends Plugin {
 
   reportReviewStoreLoad(result) {
     if (result.state === "preserved") {
-      new Notice(`Crisp Recall 的复习记录无法读取，已备份为 ${result.backupPath.split("/").pop()}，复习进度从空白开始。`, 12000);
+      new Notice(t(`Crisp Recall 的复习记录无法读取，已备份为 ${result.backupPath.split("/").pop()}，复习进度从空白开始。`, `Crisp Recall could not read its review records. They were backed up as ${result.backupPath.split("/").pop()} and review progress starts empty.`), 12000);
     } else if (result.state === "failed") {
       console.error("Crisp Recall could not back up unreadable review-state.json", result.error);
-      new Notice("Crisp Recall 的复习记录无法读取，也无法备份。为保护原文件，本次运行不会保存复习进度。", 0);
+      new Notice(t("Crisp Recall 的复习记录无法读取，也无法备份。为保护原文件，本次运行不会保存复习进度。", "Crisp Recall could not read or back up its review records. To protect the original file, review progress will not be saved this session."), 0);
     } else if (result.state === "newer") {
-      new Notice("Crisp Recall 的复习记录由更新版本的插件写入。本次运行只读取、不保存复习进度，请升级 Crisp Recall。", 0);
+      new Notice(t("Crisp Recall 的复习记录由更新版本的插件写入。本次运行只读取、不保存复习进度，请升级 Crisp Recall。", "Review records were written by a newer version of Crisp Recall. They are read-only this session and progress will not be saved. Please update Crisp Recall."), 0);
     }
   }
 
@@ -1751,7 +1763,7 @@ class CrispRecallPlugin extends Plugin {
       // Blocked stores were already reported on load; a failed write is reported once until one succeeds.
       this.reviewSaveWarned = true;
       console.error("Crisp Recall could not save review-state.json", result.error);
-      new Notice("Crisp Recall 复习记录未能保存，下一次评分时会重试。", 8000);
+      new Notice(t("Crisp Recall 复习记录未能保存，下一次评分时会重试。", "Crisp Recall could not save review records. It will retry on the next rating."), 8000);
     }
     return result;
   }
@@ -1886,7 +1898,7 @@ class CrispRecallPlugin extends Plugin {
     const bubble = doc.createElement("div");
     bubble.className = "crisp-recall-selection-bubble";
     bubble.setAttribute("role", "toolbar");
-    bubble.setAttribute("aria-label", "Crisp Recall 划词制卡");
+    bubble.setAttribute("aria-label", t("Crisp Recall 划词制卡", "Crisp Recall card maker"));
     bubble.setAttribute("aria-hidden", "true");
 
     const addButton = (action, icon, label, title) => {
@@ -1915,11 +1927,11 @@ class CrispRecallPlugin extends Plugin {
       bubble.append(divider);
     };
 
-    addButton("cloze", "⚡", "挖空", "制作挖空 (Cloze ==文本==)");
+    addButton("cloze", "⚡", t("挖空", "Cloze"), t("制作挖空 (Cloze ==文本==)", "Make cloze (==text==)"));
     addDivider();
-    addButton("qa", "🗂️", "问答", "制作问答卡 (问题 :: 答案)");
+    addButton("qa", "🗂️", t("问答", "Q&A"), t("制作问答卡 (问题 :: 答案)", "Make Q&A card (question :: answer)"));
     addDivider();
-    addButton("bidirectional", "🔄", "双向", "制作双向卡 (正面 ::: 背面)");
+    addButton("bidirectional", "🔄", t("双向", "Two-way"), t("制作双向卡 (正面 ::: 背面)", "Make two-way card (front ::: back)"));
 
     doc.body.appendChild(bubble);
     this.selectionBubbleEls?.set(doc, bubble);
@@ -2108,7 +2120,7 @@ class CrispRecallPlugin extends Plugin {
 
       doc.querySelectorAll(".crisp-recall-cloze").forEach((cloze) => {
         cloze.classList.remove("crisp-recall-cloze", "is-revealed");
-        if (cloze.title === "单击遮罩 / 翻转揭晓") cloze.removeAttribute("title");
+        if (cloze.title === t("单击遮罩 / 翻转揭晓", "Click mask / flip to reveal")) cloze.removeAttribute("title");
       });
     }
     this.selectionBubbleEls?.clear();
@@ -2150,7 +2162,7 @@ class CrispRecallPlugin extends Plugin {
 
   ensureLicenseActivated() {
     if (this.isLicenseValid()) return true;
-    new Notice("Crisp Recall 未激活：请在 设置 → Crisp Recall 输入任一 Crisp 系列激活码。");
+    new Notice(t("Crisp Recall 未激活：请在 设置 → Crisp Recall 输入任一 Crisp 系列激活码。", "Crisp Recall is not activated. Enter a Crisp license key in Settings → Crisp Recall."));
     return false;
   }
 
@@ -2166,13 +2178,13 @@ class CrispRecallPlugin extends Plugin {
     }
 
     if (!targetCode) {
-      this.licenseState = { valid: false, payload: null, reason: "尚未输入 Crisp 授权码" };
+      this.licenseState = { valid: false, payload: null, reason: t("尚未输入 Crisp 授权码", "No Crisp license key entered") };
       return this.licenseState;
     }
     const result = await verifyCrispRecallLicense(targetCode, options);
     this.licenseState = result.valid
       ? { valid: true, payload: result.payload, reason: null }
-      : { valid: false, payload: null, reason: result.reason || "授权码无效" };
+      : { valid: false, payload: null, reason: result.reason || t("授权码无效", "Invalid license key") };
     return this.licenseState;
   }
 
@@ -2186,7 +2198,7 @@ class CrispRecallPlugin extends Plugin {
 
   async clearLicense() {
     this.settings.licenseCode = "";
-    this.licenseState = { valid: false, payload: null, reason: "尚未输入 Crisp 授权码" };
+    this.licenseState = { valid: false, payload: null, reason: t("尚未输入 Crisp 授权码", "No Crisp license key entered") };
     await this.saveSettings();
     this.cleanupInjectedUi();
     this.refreshReadingViews();
@@ -2217,7 +2229,7 @@ class CrispRecallPlugin extends Plugin {
         ) return;
 
         mark.classList.add("crisp-recall-cloze");
-        mark.title = "单击遮罩 / 翻转揭晓";
+        mark.title = t("单击遮罩 / 翻转揭晓", "Click mask / flip to reveal");
       });
     }
 
@@ -2270,7 +2282,7 @@ class CrispRecallPlugin extends Plugin {
     const dividerSpan = el.createSpan("crisp-recall-card-line__divider");
     dividerSpan.textContent = "::";
     const answerSpan = el.createSpan("crisp-recall-cloze crisp-recall-card-line__answer");
-    answerSpan.title = "单击遮罩 / 翻转揭晓";
+    answerSpan.title = t("单击遮罩 / 翻转揭晓", "Click mask / flip to reveal");
 
     if (parts) {
       promptSpan.append(parts.prompt);
@@ -2307,7 +2319,7 @@ class CrispRecallPlugin extends Plugin {
       }
       if (isAnswer) {
         mathEl.classList.add("crisp-recall-math", "crisp-recall-cloze");
-        mathEl.title = "单击遮罩 / 翻转揭晓";
+        mathEl.title = t("单击遮罩 / 翻转揭晓", "Click mask / flip to reveal");
       }
       const latex = mathEl.querySelector("mjx-math")?.getAttribute("data-latex") || "";
       if (findMathClozes(latex).length === 0) return;
@@ -2325,7 +2337,7 @@ class CrispRecallPlugin extends Plugin {
       mathEl.querySelectorAll("[class*='mjx-crisp-recall-cloze-']").forEach((mask) => {
         mask.classList.add("crisp-recall-cloze");
         mask.dataset.crispRecallGroup = mask.getAttribute("class").match(/mjx-crisp-recall-cloze-(\d+)/)?.[1] || "";
-        mask.setAttribute("title", "单击遮罩 / 翻转揭晓");
+        mask.setAttribute("title", t("单击遮罩 / 翻转揭晓", "Click mask / flip to reveal"));
       });
     });
   }
@@ -2454,15 +2466,15 @@ class CrispRecallPlugin extends Plugin {
       if (dueCards.length > 0) {
         const dueBtn = pill.createEl("button", {
           cls: "crisp-recall-pill-btn crisp-recall-pill-due",
-          text: `到期 ${dueCards.length}`,
+          text: t(`到期 ${dueCards.length}`, `Due ${dueCards.length}`),
         });
         dueBtn.onclick = (event) => {
           event.stopPropagation();
-          this.openReviewModal(dueCards, `${file.basename} · 到期复习`);
+          this.openReviewModal(dueCards, t(`${file.basename} · 到期复习`, `${file.basename} · Due review`));
         };
       }
 
-      const toggleBtn = pill.createEl("button", { cls: "crisp-recall-pill-btn", text: "👁️ 翻转全部" });
+      const toggleBtn = pill.createEl("button", { cls: "crisp-recall-pill-btn", text: t("👁️ 翻转全部", "👁️ Flip all") });
       toggleBtn.onclick = (event) => {
         event.stopPropagation();
         this.toggleAllMasks();
@@ -2470,7 +2482,7 @@ class CrispRecallPlugin extends Plugin {
 
       const reviewBtn = pill.createEl("button", {
         cls: "crisp-recall-pill-btn crisp-recall-pill-btn--cta",
-        text: "开始抽认",
+        text: t("开始抽认", "Start review"),
       });
       reviewBtn.onclick = (event) => {
         event.stopPropagation();
@@ -2492,7 +2504,7 @@ class CrispRecallPlugin extends Plugin {
     const clozes = new Set();
     roots.forEach((root) => root?.querySelectorAll?.(".crisp-recall-cloze").forEach((c) => clozes.add(c)));
     if (clozes.size === 0) {
-      new Notice("当前页面没有发现自测挖空或闪卡。");
+      new Notice(t("当前页面没有发现自测挖空或闪卡。", "No cloze or flashcards found on this page."));
       return;
     }
     const hasMasked = Array.from(clozes).some((c) => !c.classList.contains("is-revealed"));
@@ -2500,21 +2512,21 @@ class CrispRecallPlugin extends Plugin {
       if (hasMasked) c.classList.add("is-revealed");
       else c.classList.remove("is-revealed");
     });
-    new Notice(hasMasked ? "👁️ 已揭晓全部自测卡片" : "💡 已遮罩全部自测卡片");
+    new Notice(hasMasked ? t("👁️ 已揭晓全部自测卡片", "👁️ All cards revealed") : t("💡 已遮罩全部自测卡片", "💡 All cards masked"));
   }
 
   async startActiveNoteReview() {
     if (this.unloaded || !this.ensureLicenseActivated()) return;
     const activeFile = this.app.workspace.getActiveFile();
     if (!activeFile) {
-      new Notice("请先打开一篇包含闪卡的 Markdown 笔记。");
+      new Notice(t("请先打开一篇包含闪卡的 Markdown 笔记。", "Open a Markdown note that contains flashcards first."));
       return;
     }
     const content = await this.app.vault.read(activeFile);
     if (this.unloaded) return;
     const cards = parseFlashcardsFromText(content, activeFile.path, this.settings);
     if (cards.length === 0) {
-      new Notice(`「${activeFile.basename}」中没有检测到 :: 问答或 ==挖空== 闪卡。`);
+      new Notice(t(`「${activeFile.basename}」中没有检测到 :: 问答或 ==挖空== 闪卡。`, `No :: Q&A or ==cloze== flashcards found in "${activeFile.basename}".`));
       return;
     }
     this.openReviewModal(cards, activeFile.basename);
@@ -2531,7 +2543,7 @@ class CrispRecallPlugin extends Plugin {
       [allCards[i], allCards[j]] = [allCards[j], allCards[i]];
     }
     const shuffled = allCards.slice(0, 20);
-    this.openReviewModal(shuffled, "全库随机抽认");
+    this.openReviewModal(shuffled, t("全库随机抽认", "Random review across vault"));
   }
 
   async startDueReview() {
@@ -2547,18 +2559,18 @@ class CrispRecallPlugin extends Plugin {
       const tomorrow = recallAddDays(today, 1);
       const dueTomorrow = allCards.filter((card) => this.reviewStore?.get(card.filePath, card.key)?.due === tomorrow).length;
       new Notice(dueTomorrow > 0
-        ? `今天没有到期的卡片，明天有 ${dueTomorrow} 张。`
-        : "今天没有到期的卡片。");
+        ? t(`今天没有到期的卡片，明天有 ${dueTomorrow} 张。`, `No cards due today; ${dueTomorrow} due tomorrow.`)
+        : t("今天没有到期的卡片。", "No cards due today."));
       return;
     }
-    this.openReviewModal(queue, "今日到期复习");
+    this.openReviewModal(queue, t("今日到期复习", "Due today"));
   }
 
   /** Every card in the vault, or null after the plugin unloads or when the vault has none. */
   async scanVaultCards() {
     const files = this.app.vault.getMarkdownFiles();
     const allCards = [];
-    new Notice("⚡ 正在从全库扫描自测闪卡...");
+    new Notice(t("⚡ 正在从全库扫描自测闪卡...", "⚡ Scanning vault for flashcards..."));
 
     let failedReads = 0;
     const batchSize = 25;
@@ -2581,12 +2593,12 @@ class CrispRecallPlugin extends Plugin {
     if (this.unloaded) return null;
 
     if (allCards.length === 0) {
-      new Notice("全库中暂未找到任何自测闪卡，快去笔记中用「::」或「==挖空==」试试吧！");
+      new Notice(t("全库中暂未找到任何自测闪卡，快去笔记中用「::」或「==挖空==」试试吧！", "No flashcards found in the vault. Try \"::\" or \"==cloze==\" in a note!"));
       return null;
     }
 
     if (failedReads > 0) {
-      new Notice(`有 ${failedReads} 篇笔记读取失败，已跳过并继续抽认。`);
+      new Notice(t(`有 ${failedReads} 篇笔记读取失败，已跳过并继续抽认。`, `${failedReads} note(s) could not be read and were skipped.`));
     }
     return allCards;
   }
@@ -2597,16 +2609,16 @@ class CrispRecallPlugin extends Plugin {
 // --------------------------------------------------------------------------
 function renderRecallAboutCard(container) {
   const card = container.createDiv("crisp-recall-about");
-  card.createEl("h3", { cls: "crisp-recall-about__title", text: "关于 Crisp Recall" });
+  card.createEl("h3", { cls: "crisp-recall-about__title", text: t("关于 Crisp Recall", "About Crisp Recall") });
   card.createEl("p", {
     cls: "crisp-recall-about__description",
-    text: "把普通 Markdown 直接变成低摩擦的主动回忆与闪卡练习。",
+    text: t("把普通 Markdown 直接变成低摩擦的主动回忆与闪卡练习。", "Turn plain Markdown into low-friction active recall and flashcard practice."),
   });
   const byline = card.createEl("p", { cls: "crisp-recall-about__author" });
-  byline.createSpan({ text: "作者：" });
+  byline.createSpan({ text: t("作者：", "Author: ") });
   byline.createEl("a", {
     cls: "crisp-recall-about__author-link",
-    text: "小红书 letschips",
+    text: t("小红书 letschips", "letschips on Xiaohongshu"),
     attr: {
       href: "https://xhslink.cn/m/3MwtKu4822b",
       target: "_blank",
@@ -2629,39 +2641,39 @@ class CrispRecallSettingTab extends PluginSettingTab {
 
     const brandHeader = containerEl.createDiv({ cls: "crisp-brand-header" });
     brandHeader.createEl("h2", { text: "Crisp Recall" });
-    containerEl.createEl("p", { text: "读过的，再记一遍", cls: "crisp-brand-slogan" });
+    containerEl.createEl("p", { text: t("读过的，再记一遍", "Read it, then recall it"), cls: "crisp-brand-slogan" });
 
-    const licenseState = this.plugin.licenseState || { valid: false, reason: "尚未输入 Crisp 授权码" };
-    const statusSetting = new Setting(containerEl).setName("激活状态");
+    const licenseState = this.plugin.licenseState || { valid: false, reason: t("尚未输入 Crisp 授权码", "No Crisp license key entered") };
+    const statusSetting = new Setting(containerEl).setName(t("激活状态", "License status"));
     if (licenseState.valid && licenseState.payload) {
       const expiresAt = licenseState.payload.expiresAt
-        ? ` · 到期 ${String(licenseState.payload.expiresAt).split("T")[0]}`
+        ? t(` · 到期 ${String(licenseState.payload.expiresAt).split("T")[0]}`, ` · Expires ${String(licenseState.payload.expiresAt).split("T")[0]}`)
         : "";
       statusSetting
-        .setDesc(`已激活 · ${licenseState.payload.product}${expiresAt}`)
+        .setDesc(t(`已激活 · ${licenseState.payload.product}${expiresAt}`, `Activated · ${licenseState.payload.product}${expiresAt}`))
         .addButton((button) => button
-          .setButtonText("清除激活")
+          .setButtonText(t("清除激活", "Deactivate"))
           .onClick(async () => {
             await this.plugin.clearLicense();
             this.pendingLicenseCode = "";
-            new Notice("Crisp Recall 已清除激活信息");
+            new Notice(t("Crisp Recall 已清除激活信息", "Crisp Recall license cleared"));
             this.display();
           }));
     } else {
-      statusSetting.setDesc(`未激活 · ${licenseState.reason || "请输入 Crisp 系列激活码"}`);
+      statusSetting.setDesc(t(`未激活 · ${licenseState.reason || "请输入 Crisp 系列激活码"}`, `Not activated · ${licenseState.reason || "Enter a Crisp license key"}`));
     }
 
     new Setting(containerEl)
-      .setName("Crisp 系列激活码")
-      .setDesc("任一有效的 Crisp Suite 或 Crisp 系列插件激活码都可以激活 Crisp Recall。")
+      .setName(t("Crisp 系列激活码", "Crisp license key"))
+      .setDesc(t("任一有效的 Crisp Suite 或 Crisp 系列插件激活码都可以激活 Crisp Recall。", "Any valid Crisp Suite or Crisp plugin license key activates Crisp Recall."))
       .addText((text) => text
-        .setPlaceholder("粘贴 Crisp 激活码...")
+        .setPlaceholder(t("粘贴 Crisp 激活码...", "Paste Crisp license key..."))
         .setValue(this.pendingLicenseCode)
         .onChange((value) => {
           this.pendingLicenseCode = value.trim();
         }))
       .addButton((button) => button
-        .setButtonText(this.licenseBusy ? "验证中…" : "激活 / 重新验证")
+        .setButtonText(this.licenseBusy ? t("验证中…", "Verifying…") : t("激活 / 重新验证", "Activate / re-verify"))
         .setDisabled(this.licenseBusy)
         .setCta()
         .onClick(async () => {
@@ -2669,17 +2681,17 @@ class CrispRecallSettingTab extends PluginSettingTab {
           this.display();
           const result = await this.plugin.activateLicense(this.pendingLicenseCode);
           if (result.valid && result.payload) {
-            new Notice(`Crisp Recall 激活成功，欢迎使用，${result.payload.userName || "letschips 的朋友"}`);
+            new Notice(t(`Crisp Recall 激活成功，欢迎使用，${result.payload.userName || "letschips 的朋友"}`, `Crisp Recall activated. Welcome, ${result.payload.userName || "friend of letschips"}`));
           } else {
-            new Notice(`Crisp Recall 激活失败：${result.reason || "授权码无效"}`);
+            new Notice(t(`Crisp Recall 激活失败：${result.reason || "授权码无效"}`, `Crisp Recall activation failed: ${result.reason || "Invalid license key"}`));
           }
           this.licenseBusy = false;
           this.display();
         }));
 
     new Setting(containerEl)
-      .setName("启用行内挖空自测 (Cloze Deletion)")
-      .setDesc("将文章中的 ==高亮文本== 自动渲染为可点击遮罩/翻转的自测胶囊。")
+      .setName(t("启用行内挖空自测 (Cloze Deletion)", "Enable inline cloze review"))
+      .setDesc(t("将文章中的 ==高亮文本== 自动渲染为可点击遮罩/翻转的自测胶囊。", "Render ==highlighted text== as clickable masks you can flip to reveal."))
       .addToggle((t) =>
         t.setValue(this.plugin.settings.enableCloze).onChange(async (v) => {
           this.plugin.settings.enableCloze = v;
@@ -2689,14 +2701,14 @@ class CrispRecallSettingTab extends PluginSettingTab {
       );
 
     const COLOR_PRESETS = [
-      { id: "default", name: "跟随主题强调色 (默认)", value: "" },
-      { id: "amber", name: "琥珀金黄 (Amber)", value: "#f59e0b" },
-      { id: "orange", name: "活力鲜橙 (Orange)", value: "#f97316" },
-      { id: "green", name: "清新薄荷绿 (Green)", value: "#10b981" },
-      { id: "blue", name: "湖水蔚蓝 (Blue)", value: "#3b82f6" },
-      { id: "purple", name: "优雅紫罗兰 (Purple)", value: "#8b5cf6" },
-      { id: "red", name: "珊瑚朱红 (Red)", value: "#ef4444" },
-      { id: "custom", name: "自定义拾色器 (Custom)", value: "custom" },
+      { id: "default", name: t("跟随主题强调色 (默认)", "Follow theme accent (default)"), value: "" },
+      { id: "amber", name: t("琥珀金黄 (Amber)", "Amber"), value: "#f59e0b" },
+      { id: "orange", name: t("活力鲜橙 (Orange)", "Orange"), value: "#f97316" },
+      { id: "green", name: t("清新薄荷绿 (Green)", "Green"), value: "#10b981" },
+      { id: "blue", name: t("湖水蔚蓝 (Blue)", "Blue"), value: "#3b82f6" },
+      { id: "purple", name: t("优雅紫罗兰 (Purple)", "Purple"), value: "#8b5cf6" },
+      { id: "red", name: t("珊瑚朱红 (Red)", "Red"), value: "#ef4444" },
+      { id: "custom", name: t("自定义拾色器 (Custom)", "Custom"), value: "custom" },
     ];
 
     const currentClozeColor = (this.plugin.settings.clozeColor || "").toLowerCase();
@@ -2719,11 +2731,11 @@ class CrispRecallSettingTab extends PluginSettingTab {
     };
 
     const colorSetting = new Setting(containerEl)
-      .setName("挖空自测高亮颜色 (Cloze Mask Color)")
+      .setName(t("挖空自测高亮颜色 (Cloze Mask Color)", "Cloze mask color"))
       .setDesc(
         currentClozeColor
-          ? `当前已指定独立颜色：${currentClozeColor}。可在下拉选择预设、或用拾色器微调。`
-          : "当前跟随 Obsidian 全局主题强调色。指定独立颜色后将仅应用于自测挖空与翻转卡片。"
+          ? t(`当前已指定独立颜色：${currentClozeColor}。可在下拉选择预设、或用拾色器微调。`, `Custom color set: ${currentClozeColor}. Pick a preset or fine-tune with the color picker.`)
+          : t("当前跟随 Obsidian 全局主题强调色。指定独立颜色后将仅应用于自测挖空与翻转卡片。", "Following the Obsidian theme accent color. A custom color applies only to cloze masks and flip cards.")
       );
 
     colorSetting.addDropdown((dropdown) => {
@@ -2759,7 +2771,7 @@ class CrispRecallSettingTab extends PluginSettingTab {
     colorSetting.addExtraButton((btn) => {
       btn
         .setIcon("reset")
-        .setTooltip("重置为跟随主题强调色")
+        .setTooltip(t("重置为跟随主题强调色", "Reset to theme accent color"))
         .onClick(async () => {
           this.plugin.settings.clozeColor = "";
           await this.plugin.saveSettings();
@@ -2769,8 +2781,8 @@ class CrispRecallSettingTab extends PluginSettingTab {
     });
 
     new Setting(containerEl)
-      .setName("启用双冒号概念卡 (Concept :: Definition)")
-      .setDesc("识别「概念 :: 定义」或「问题 :: 答案」语法，并在阅读模式下自动遮罩答案。")
+      .setName(t("启用双冒号概念卡 (Concept :: Definition)", "Enable double-colon concept cards"))
+      .setDesc(t("识别「概念 :: 定义」或「问题 :: 答案」语法，并在阅读模式下自动遮罩答案。", "Recognize \"concept :: definition\" or \"question :: answer\" and mask the answer in reading view."))
       .addToggle((t) =>
         t.setValue(this.plugin.settings.enableDoubleColon).onChange(async (v) => {
           this.plugin.settings.enableDoubleColon = v;
@@ -2780,8 +2792,8 @@ class CrispRecallSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("显示右下角自测浮动药丸 (Floating Recall Controller)")
-      .setDesc("在有闪卡的笔记右下角显示轻量控制胶囊，方便一键翻转或开启 3D 抽认。")
+      .setName(t("显示右下角自测浮动药丸 (Floating Recall Controller)", "Show floating review pill"))
+      .setDesc(t("在有闪卡的笔记右下角显示轻量控制胶囊，方便一键翻转或开启 3D 抽认。", "Show a small control pill at the bottom right of notes with flashcards to flip all or start a 3D review."))
       .addToggle((t) =>
         t.setValue(this.plugin.settings.enableFloatingPill).onChange(async (v) => {
           this.plugin.settings.enableFloatingPill = v;
@@ -2791,8 +2803,8 @@ class CrispRecallSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("每日新卡上限 (New cards per day)")
-      .setDesc("「今日到期复习」每天最多引入多少张从未复习过的卡片。0 表示只复习已排期的卡片；在当前笔记或全库随机里练过的新卡也计入当天额度。")
+      .setName(t("每日新卡上限 (New cards per day)", "New cards per day"))
+      .setDesc(t("「今日到期复习」每天最多引入多少张从未复习过的卡片。0 表示只复习已排期的卡片；在当前笔记或全库随机里练过的新卡也计入当天额度。", "Maximum never-reviewed cards \"Due today\" introduces per day. 0 reviews scheduled cards only; new cards practiced in the current note or random vault review also count toward the daily limit."))
       .addText((text) => {
         text.inputEl.type = "number";
         text.inputEl.min = "0";
@@ -2806,8 +2818,8 @@ class CrispRecallSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("启用划词制卡悬浮气泡 (Selection Floating Toolbar)")
-      .setDesc("在编辑模式选中文本时，自动在选区上方浮现制卡微胶囊。")
+      .setName(t("启用划词制卡悬浮气泡 (Selection Floating Toolbar)", "Enable selection card toolbar"))
+      .setDesc(t("在编辑模式选中文本时，自动在选区上方浮现制卡微胶囊。", "Show a small card-making toolbar above selected text in edit mode."))
       .addToggle((t) =>
         t.setValue(this.plugin.settings.enableSelectionBubble).onChange(async (v) => {
           this.plugin.settings.enableSelectionBubble = v;
