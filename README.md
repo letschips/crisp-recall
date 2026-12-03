@@ -59,9 +59,3 @@ Crisp Recall 把普通 Markdown 直接变成低摩擦的主动回忆与闪卡练
 ## 激活
 
 Crisp Recall 需要激活。任一有效的 Crisp Suite 或其他 Crisp 系列插件激活码，都可以在 **设置 → Crisp Recall** 中完成激活。
-
-## 开发检查
-
-```sh
-npm run check
-```
