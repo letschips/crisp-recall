@@ -551,6 +551,14 @@ mjx-container .crisp-recall-cloze {
   color: var(--text-muted);
 }
 
+.crisp-recall-summary__scope {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .crisp-recall-leech {
   width: 100%;
   display: flex;

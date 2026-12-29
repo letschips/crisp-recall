@@ -12,6 +12,8 @@ Crisp Recall turns ordinary Obsidian Markdown into lightweight active-recall pro
 - Focused review sessions for the active note or a random vault-wide set.
 - Only first ratings in **Review cards due today** and the note’s **Due** queue update FSRS-5. Active-note practice, random practice, automatic retries and replays leave the schedule unchanged.
 - Press H for a partial text hint when available. Use ••• for source, skip, defer or suspend. **Resume last review** and **Restore held cards** use this device’s local data.
+- Study the whole vault, one folder or one tag. The scope is remembered on this device; all scopes share the daily new-card limit.
+- Review progress follows a card when you change its answer, reword its question slightly or move it to another note. Nothing is written into your notes.
 - A compact reading controller for revealing answers or starting practice.
 
 ## Activation
@@ -61,6 +63,8 @@ Crisp Recall 把普通 Markdown 直接变成低摩擦的主动回忆与闪卡练
 - 只有「今日到期复习」和笔记「到期」队列的首次评分更新 FSRS-5 排期。当前笔记自由练习、全库随机抽认、错题巩固和重练均不改排期。
 - 「今日到期复习」先显示到期、新卡、待巩固数量和估算用时，再选开始学习、只复习旧卡或自由练习。待巩固指上次复习没记住的卡，从本版本起的评分开始统计。
 - 累计忘记 3 次及以上的卡会提示回原文理解或改写。
+- 开始面板的「学习范围」可选全库、某个文件夹或某个标签（含下级），保存在本机。所有范围共用每日新卡额度；「全库随机抽认」不受范围影响。
+- 改答案、小改题干或把卡片移到别的笔记，复习进度会跟过去，笔记里不会写入任何标记。题干和答案同时大改，或有多张相同的卡而无法判断时，按新卡处理。
 - 文字题可用 H 获取提示（单字、公式等除外）。点 ••• 查看原文、跳过、明天再看或暂停此卡。命令「继续上次复习」「恢复搁置卡片」使用本机保存的进度。
 - 通过右下角轻量控制器快速翻转或开始抽认。
 
