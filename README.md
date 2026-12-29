@@ -10,7 +10,8 @@ Crisp Recall turns ordinary Obsidian Markdown into lightweight active-recall pro
 - Formulas: cloze a whole formula or part of one, and use a formula or a `$$` math block as an answer.
 - Click-to-reveal answers directly in reading mode.
 - Focused review sessions for the active note or a random vault-wide set.
-- Spaced repetition with FSRS-5: every rating schedules the card's next review, and **Review cards due today** brings back what is due.
+- Only first ratings in **Review cards due today** and the note’s **Due** queue update FSRS-5. Active-note practice, random practice, automatic retries and replays leave the schedule unchanged.
+- Press H for a partial text hint when available. Use ••• for source, skip, defer or suspend. **Resume last review** and **Restore held cards** use this device’s local data.
 - A compact reading controller for revealing answers or starting practice.
 
 ## Activation
@@ -57,7 +58,8 @@ Crisp Recall 把普通 Markdown 直接变成低摩擦的主动回忆与闪卡练
 - 公式：可以挖空整个公式或其中一部分（在公式里写 `==…==`），也可以用公式或 `$$` 公式块作答案（写在 `问题 ::` 的下一行）。
 - 在阅读模式直接遮罩或揭晓答案。
 - 对当前笔记进行集中练习，或从整个仓库随机抽取闪卡。
-- 基于 FSRS-5 的间隔重复：每次评分都会排好下次复习，用「今日到期复习」命令复习到期卡片。
+- 只有「今日到期复习」和笔记「到期」队列的首次评分更新 FSRS-5 排期。当前笔记自由练习、全库随机抽认、错题巩固和重练均不改排期。
+- 文字题可用 H 获取提示（单字、公式等除外）。点 ••• 查看原文、跳过、明天再看或暂停此卡。命令「继续上次复习」「恢复搁置卡片」使用本机保存的进度。
 - 通过右下角轻量控制器快速翻转或开始抽认。
 
 ## 激活

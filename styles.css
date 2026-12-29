@@ -351,15 +351,37 @@ mjx-container .crisp-recall-cloze {
 
 .crisp-recall-card__content {
   flex: 1;
+  min-height: 0;
+  overflow-wrap: anywhere;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: safe center;
+  justify-content: safe center;
   text-align: center;
   font-size: 1.25rem;
   line-height: 1.5;
   color: var(--text-normal);
   padding: 12px 0;
   overflow-y: auto;
+}
+
+.crisp-recall-question {
+  color: var(--text-muted);
+  font-size: 0.86em;
+  margin-bottom: 12px;
+}
+
+.crisp-recall-solution mark {
+  color: var(--text-normal);
+  background: var(--text-highlight-bg, color-mix(in srgb, #10b981 22%, transparent));
+  border-radius: 4px;
+  padding: 0 3px;
+  font-weight: 600;
+}
+
+.crisp-recall-hint {
+  text-align: center;
+  color: var(--text-accent);
+  margin-bottom: 6px;
 }
 
 .crisp-recall-card__flip-hint {
@@ -371,6 +393,8 @@ mjx-container .crisp-recall-cloze {
 /* Modal Bottom Actions Bar */
 .crisp-recall-modal__footer {
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 6px;
   padding: 12px 20px;
   border-top: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
