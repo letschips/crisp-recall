@@ -24,6 +24,10 @@ Crisp Recall requires activation. Any valid Crisp Suite or Crisp-series plugin a
 3. Enable **Crisp Recall** in Obsidian community plugin settings.
 4. Open Crisp Recall settings and enter a valid Crisp activation code.
 
+To update, replace only those three files and keep the folder: `review-state.json` (review progress) and `data.json` (settings) are in it. Do not install GitHub's "Source code" archive; it unpacks to a new folder for every version. If the folder did change, Crisp Recall takes the progress over from the old one at startup, or from a copy it keeps on this device (review progress only, never the activation code).
+
+更新时只替换这三个文件，保留原文件夹：复习进度和设置都存在里面。不要用 GitHub 的 Source code 压缩包安装。文件夹换了也没关系，启动时会从旧文件夹或本机备份自动找回复习进度。
+
 ## Markdown syntax
 
 ```markdown
